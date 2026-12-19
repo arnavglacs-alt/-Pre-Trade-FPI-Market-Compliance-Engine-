@@ -1,0 +1,6 @@
+{
+  "name": "Pre-Trade FPI & Market Compliance Engine",
+  "description": "SEBI-inspired institutional pre-trade compliance rule engine for Foreign Portfolio Investors with real-time audit trail and officer override controls.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
