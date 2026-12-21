@@ -18,10 +18,14 @@ import type {
 async function parseResponse<T>(res: Response): Promise<T> {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const message =
-      typeof data?.error === 'string' && data.error.trim().length > 0
-        ? data.error
-        : `Request failed with status ${res.status}`;
+    let message: string;
+    if (typeof data?.error === 'string' && data.error.trim().length > 0) {
+      message = data.error;
+    } else if (res.status === 502 || res.status === 504) {
+      message = `The server timed out or returned a gateway error (HTTP ${res.status}). Please retry in a moment.`;
+    } else {
+      message = `Request failed with status ${res.status}`;
+    }
     throw new Error(message);
   }
   return data as T;

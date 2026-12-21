@@ -267,14 +267,27 @@ function formatGeminiError(err: unknown): { status: number; message: string } {
     return {
       status: 403,
       message:
-        'Gemini API key could not be verified. Please check your GEMINI_API_KEY in Settings > Secrets.',
+        'Gemini API key could not be verified. Please check your GEMINI_API_KEY in Settings > Secrets (or Netlify environment variables).',
     };
   }
   if (statusHint === 429 || /RESOURCE_EXHAUSTED|quota|rate limit/i.test(raw)) {
     return {
       status: 429,
       message:
-        'Gemini API quota limit reached. Please wait briefly or verify billing tier in Settings > Secrets.',
+        'Gemini API quota limit reached. Please wait briefly or verify billing tier in Settings > Secrets (or Netlify environment variables).',
+    };
+  }
+  if (statusHint === 404 || /NOT_FOUND/i.test(raw)) {
+    return {
+      status: 404,
+      message: 'The configured Gemini model was not found for this API key.',
+    };
+  }
+  if (/GEMINI_TIMEOUT/i.test(raw)) {
+    return {
+      status: 504,
+      message:
+        'The AI scan took too long and timed out before finishing. Please try clicking Scan & Enforce Notice again.',
     };
   }
   if (statusHint === 400 || /INVALID_ARGUMENT/i.test(raw)) {
@@ -1265,8 +1278,8 @@ export function createApiApp() {
 
     const start = performance.now();
     try {
-      const interaction = await ai.interactions.create({
-        model: 'gemini-helium',
+      const geminiPromise = ai.interactions.create({
+        model: 'gemini-3.5-flash-lite',
         store: false,
         system_instruction:
           'You are an institutional SEBI Foreign Portfolio Investor (FPI) regulatory compliance analyst. ' +
@@ -1280,7 +1293,7 @@ export function createApiApp() {
           `Notice to analyze (today's IST date is ${getReferenceDateIST()}):\n` +
           `"""\n${noticeText}\n"""`,
         generation_config: {
-          thinking_level: 'low',
+          thinking_level: 'minimal',
         },
         response_format: {
           type: 'text',
@@ -1304,6 +1317,15 @@ export function createApiApp() {
               },
               change_category: {
                 type: 'string',
+                enum: [
+                  'STATUTORY_MERGER',
+                  'AMALGAMATION',
+                  'RESTRUCTURING',
+                  'CHANGE_IN_CONTROL',
+                  'DEMERGER',
+                  'ROUTINE_UPDATE',
+                  'NONE',
+                ],
                 description:
                   'One of: STATUTORY_MERGER, AMALGAMATION, RESTRUCTURING, CHANGE_IN_CONTROL, DEMERGER, ROUTINE_UPDATE, NONE.',
               },
@@ -1314,6 +1336,7 @@ export function createApiApp() {
               },
               confidence: {
                 type: 'string',
+                enum: ['HIGH', 'MEDIUM', 'LOW'],
                 description: 'Confidence level: HIGH, MEDIUM, or LOW.',
               },
               summary: {
@@ -1338,6 +1361,23 @@ export function createApiApp() {
             ],
           },
         },
+      });
+
+      // Avoid unhandled rejection if the upstream request settles after our timeout
+      geminiPromise.catch(() => {});
+
+      const SCAN_TIMEOUT_MS = 8500;
+      let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+      const interaction = await Promise.race([
+        geminiPromise,
+        new Promise<never>((_resolve, reject) => {
+          timeoutHandle = setTimeout(
+            () => reject(new Error('GEMINI_TIMEOUT')),
+            SCAN_TIMEOUT_MS
+          );
+        }),
+      ]).finally(() => {
+        if (timeoutHandle) clearTimeout(timeoutHandle);
       });
 
       const rawOutput = interaction.output_text?.trim();

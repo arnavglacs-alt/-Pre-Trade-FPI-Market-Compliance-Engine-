@@ -19,4 +19,19 @@ wrapper.use((req, _res, next) => {
 
 wrapper.use(apiApp);
 
+wrapper.use(
+  (
+    err: unknown,
+    _req: express.Request,
+    res: express.Response,
+    _next: express.NextFunction
+  ) => {
+    const message =
+      err instanceof Error ? err.message : 'Unexpected server error.';
+    if (!res.headersSent) {
+      res.status(500).json({ error: message });
+    }
+  }
+);
+
 export const handler = serverless(wrapper);
