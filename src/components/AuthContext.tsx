@@ -83,7 +83,8 @@ function formatAuthError(err: unknown): string {
     return 'Browser blocked the sign-in popup. Please allow popups for this site and try again.';
   }
   if (code === 'auth/unauthorized-domain') {
-    return 'This preview domain is not yet authorized in Firebase Authentication settings.';
+    const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+    return `Domain "${host}" is not yet authorized in Firebase Console → Authentication → Settings → Authorized domains.`;
   }
   return err instanceof Error ? err.message : 'Unable to sign in with Google.';
 }
